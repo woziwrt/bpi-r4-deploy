@@ -90,7 +90,9 @@ jobs:
           # SD card image: it also carries the NAND/NOR/eMMC bootloaders and
           # the production image for the U-Boot "install to NAND" menu entry
           # (eMMC is then installed from the NAND U-Boot menu).
-          for f in sdcard.img.gz squashfs-sysupgrade.itb \
+          # emmc-img.bin / snand-img.bin: whole-medium images like the BPI-R4
+          # releases (boards/bpi-r4-lite/lite-artifacts.py).
+          for f in sdcard.img.gz squashfs-sysupgrade.itb emmc-img.bin snand-img.bin \
                    emmc-preloader.bin emmc-bl31-uboot.fip \
                    snand-preloader.bin snand-bl31-uboot.fip \
                    nor-preloader.bin nor-bl31-uboot.fip; do
@@ -98,12 +100,15 @@ jobs:
               cp "$P-$f" rel-lite/
             else
               echo "missing: $P-$f"
-              [ "$f" = sdcard.img.gz ] || [ "$f" = squashfs-sysupgrade.itb ] && exit 1
+              case $f in sdcard.img.gz|squashfs-sysupgrade.itb|emmc-img.bin|snand-img.bin) exit 1 ;; esac
             fi
           done
           cp "$FILOGIC/config.buildinfo" rel-lite/
           (cd rel-lite && sha256sum openwrt-* > sha256sums)
           ls -la rel-lite
+
+      - name: Check the eMMC and NAND images against their pieces
+        run: python3 boards/bpi-r4-lite/check-images.py rel-lite
 
       - name: Check the R4-only files are not in the image
         run: |

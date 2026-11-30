@@ -67,7 +67,12 @@ def check_emmc(d):
     ok(len(bl2) <= 512 * 512, f"BL2 ({len(bl2)} bytes) fits the 512 sectors the installer copies to boot0")
     ok(img[17 * KIB:17 * KIB + len(bl2)] == bl2, "BL2 at 17 KiB = emmc-preloader.bin")
     ok(img[6656 * KIB:6656 * KIB + len(fip)] == fip, "FIP at 6656 KiB = emmc-bl31-uboot.fip")
-    ok(img[64 * MIB:64 * MIB + len(itb)] == itb, "production at 64 MiB = squashfs-sysupgrade.itb")
+    # append-image (include/image-commands.mk) strips the fwtool metadata trailer that only
+    # sysupgrade reads, so the partition holds the itb without its last few hundred bytes.
+    prod = img[64 * MIB:]
+    trailer = itb[len(prod):]
+    ok(prod == itb[:len(prod)] and 0 < len(trailer) < 4096 and b'"metadata_version"' in trailer,
+       f"production at 64 MiB = squashfs-sysupgrade.itb without its fwtool metadata ({len(trailer)} B)")
 
 
 def ubi_volumes(ubi, peb):

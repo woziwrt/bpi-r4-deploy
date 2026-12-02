@@ -407,7 +407,7 @@ Cameras and access points are adopted as in Part B — see [Adding a camera](#ad
 
 ## Part L — BPI-R4 Lite
 
-The **BPI-R4 Lite** (MT7987A, 256 MB SPI-NAND, eMMC, BE14 Wi-Fi 7 card) is a different SoC from the BPI-R4 and has its own release, **`release-lite`** (Wi-Fi). BPI-R4 and Pro 8X images do not work on the Lite and the other way round. There is one Lite release for every board: it also runs as a wired router when the Wi-Fi card is not fitted, and it fits the 256 MB NAND. Tested on the 2 GB board (the only one on sale we know of); a 4 GB board is untested. It runs upstream OpenWrt's Lite support (U-Boot, TF-A, device trees) with a few fixes listed [below](#what-our-lite-images-change).
+The **BPI-R4 Lite** (MT7987A, 256 MB SPI-NAND, eMMC, BE14 Wi-Fi 7 card) is a different SoC from the BPI-R4 and has its own release, **`release-lite`** (Wi-Fi). BPI-R4 and Pro 8X images do not work on the Lite and the other way round. There is one Lite release for every board: it also runs as a wired router when the Wi-Fi card is not fitted, and it fits the 256 MB NAND. Tested on the 2 GB board. It runs upstream OpenWrt's Lite support (U-Boot, TF-A, device trees) with a few fixes listed [below](#what-our-lite-images-change).
 
 > **Tested hardware:** BPI-R4 Lite with the BE14 card, SD → NAND → eMMC.
 

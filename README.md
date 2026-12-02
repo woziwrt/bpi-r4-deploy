@@ -478,6 +478,23 @@ Fixes on top of upstream OpenWrt, found on real hardware:
 - **Install scripts** `install-nand.sh` and `install-emmc.sh`, as for the BPI-R4.
 - `snand-img.bin` and `emmc-img.bin` whole-medium images, checked byte by byte against their parts in CI (`boards/bpi-r4-lite/check-images.py`).
 
+#### Fixing it by hand (upstream OpenWrt, no Ethernet)
+
+If you run plain upstream OpenWrt and the board has no `eth0`/`eth1` (`dmesg` shows `15100000.ethernet: deferred probe pending`), create the volume from the U-Boot prompt over the DEBUG console (press ESC in the boot menu). The UBI needs 1 MiB free; `rootfs_data` usually takes all of it, so the commands remove it — OpenWrt creates it again, empty, on the next boot (your settings are lost). Skip `ubi remove rootfs_data` if `ubi info l` shows free space.
+
+```
+ubi part ubi
+ubi remove rootfs_data
+ubi create factory 0x100000 dynamic
+mw.b 0x50000000 ff 0x100000
+mw.b 0x500ffff4 02; mw.b 0x500ffff5 11; mw.b 0x500ffff6 22; mw.b 0x500ffff7 33; mw.b 0x500ffff8 44; mw.b 0x500ffff9 54
+mw.b 0x500ffffa 02; mw.b 0x500ffffb 11; mw.b 0x500ffffc 22; mw.b 0x500ffffd 33; mw.b 0x500ffffe 44; mw.b 0x500fffff 55
+ubi write 0x50000000 factory 0x100000
+boot
+```
+
+The two `mw.b` lines are the MAC addresses of gmac0 (`02:11:22:33:44:54`) and gmac1 (`…:55`) — pick your own locally administered pair (first byte `02`, even last byte for gmac0).
+
 > ⚠️ **SW3 = 0000 boots from SD with the NAND attached.** Linux then attaches the NAND as UBI. On a new board this can replace the factory NAND content (the factory system and its data) even before you run `install-nand.sh`. Our boards had no Wi-Fi calibration there; the MAC addresses are then new.
 
 ---

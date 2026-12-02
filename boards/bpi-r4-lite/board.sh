@@ -23,13 +23,13 @@ board_tree() {
 	# it out too).
 	python3 "$REPO/boards/bpi-r4-lite/lite-artifacts.py" target/linux/mediatek/image/filogic.mk
 
-	# Kernel DTS: a writable NAND BL2 partition, so that install-nand.sh can
-	# replace the factory BL2 from the SD card system.
+	# Kernel DTS: nothing from the NAND "factory" volume (the boards carry no
+	# MAC addresses or calibration; as on the BPI-R4) and a writable NAND BL2
+	# partition, so that install-nand.sh can replace the factory BL2.
 	\cp "$REPO"/boards/bpi-r4-lite/patches/target/*.patch target/linux/mediatek/patches-6.12/
 
-	# U-Boot: an empty "factory" volume before rootfs_data takes the free UBI
-	# space (the DTS reads the MAC addresses from it), and a normal boot
-	# after a kernel crash when there is no recovery image.
+	# U-Boot: a normal boot after a kernel crash when there is no recovery
+	# image (it stopped at the prompt).
 	\cp "$REPO"/boards/bpi-r4-lite/patches/uboot/*.patch package/boot/uboot-mediatek/patches/
 
 	# MTK patches-base 1120 adds an &hnat node to the OpenWrt copy of the Lite

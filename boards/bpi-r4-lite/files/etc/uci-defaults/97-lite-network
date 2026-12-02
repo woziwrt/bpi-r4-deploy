@@ -1,0 +1,40 @@
+#!/bin/sh
+# /etc/uci-defaults/97-lite-network (BPI-R4 Lite)
+# board.d names the ports of the upstream DTS (lan1-lan4, sfp-lan, wan);
+# this kernel's DTS has lan0-lan3 and sfp0 on the switch and the WAN port
+# as the second GMAC, eth1. Without this lan0 and sfp0 are not in br-lan and
+# WAN never comes up.
+# The board carries no MAC addresses, so the kernel gives random ones at
+# every boot: keep the first ones in the config (board.d already keeps the
+# WAN one, eth0 + 1, on the "wan" device).
+
+dev_section() {
+	uci show network 2>/dev/null |
+		sed -n "s/^network\.\(@device\[[0-9]*\]\)\.name='$1'\$/\1/p" | head -n 1
+}
+
+s=$(dev_section br-lan)
+if [ -n "$s" ]; then
+	uci -q delete network.$s.ports
+	for p in lan0 lan1 lan2 lan3 sfp0; do
+		[ -e /sys/class/net/$p ] && uci add_list network.$s.ports=$p
+	done
+	mac=$(cat /sys/class/net/eth0/address 2>/dev/null)
+	[ -n "$mac" ] && [ -z "$(uci -q get network.$s.macaddr)" ] && uci set network.$s.macaddr="$mac"
+fi
+
+if [ "$(uci -q get network.wan.device)" = wan ] && [ ! -e /sys/class/net/wan ]; then
+	uci set network.wan.device='eth1'
+	uci -q get network.wan6 > /dev/null && uci set network.wan6.device='eth1'
+	s=$(dev_section wan)
+	if [ -n "$s" ]; then
+		uci set network.$s.name='eth1'
+	else
+		uci add network device > /dev/null
+		uci set network.@device[-1].name='eth1'
+		uci set network.@device[-1].macaddr="$(cat /sys/class/net/eth1/address 2>/dev/null)"
+	fi
+fi
+
+uci commit network
+exit 0

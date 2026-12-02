@@ -136,17 +136,6 @@ dd if="$SNAND_IMG" of=/tmp/lite-bl2.bin bs=512k count=1 2>/dev/null
 cat /tmp/lite-bl2.bin /tmp/lite-bl2.bin /tmp/lite-bl2.bin /tmp/lite-bl2.bin > /tmp/lite-bl2x4.bin
 rm -f /tmp/lite-bl2.bin
 
-# Keep the board's 'factory' volume (MAC addresses) if the NAND has one
-FACTORY_VOL=""
-for v in /sys/class/ubi/ubi*_*; do
-    [ "$(cat "$v/name" 2>/dev/null)" = factory ] && FACTORY_VOL="/dev/${v##*/}"
-done
-if [ -n "$FACTORY_VOL" ] && dd if="$FACTORY_VOL" of=/tmp/lite-factory.bin bs=1M count=1 2>/dev/null; then
-    printf "        Saved the factory volume (MAC addresses)\n"
-else
-    rm -f /tmp/lite-factory.bin
-fi
-
 # The SD system attaches the NAND UBI too: block-mount mounts its rootfs_data
 # and a ubiblock sits on the 'fit' volume. Both keep UBI from detaching.
 printf "        Detaching UBI...\n"
@@ -158,7 +147,6 @@ for d in /sys/class/ubi/ubi[0-9]*; do
 done
 if ! ubidetach -p "/dev/$UBI_MTD" > /dev/null 2>&1 && [ -n "$(grep -l "^${UBI_MTD#mtd}\$" /sys/class/ubi/ubi*/mtd_num 2>/dev/null)" ]; then
     printf "\n${RED}ERROR: cannot detach UBI from /dev/%s (busy). Nothing written; reboot from SD and try again.${NC}\n\n" "$UBI_MTD"
-    rm -f /tmp/lite-factory.bin
     exit 1
 fi
 
@@ -166,7 +154,7 @@ printf "        Writing BL2...\n"
 # OpenWrt's mtd takes the partition name, not mtdN
 if ! mtd erase BL2 || ! mtd write /tmp/lite-bl2x4.bin BL2; then
     printf "\n${RED}ERROR: writing BL2 failed.${NC}\n\n"
-    rm -f /tmp/lite-bl2x4.bin /tmp/lite-factory.bin
+    rm -f /tmp/lite-bl2x4.bin
     ubiattach -p "/dev/$UBI_MTD" > /dev/null 2>&1
     exit 1
 fi
@@ -182,19 +170,6 @@ if ! ubiformat "/dev/$UBI_MTD" -y -f /tmp/lite-ubi.img; then
 fi
 rm -f /tmp/lite-ubi.img
 
-if [ -s /tmp/lite-factory.bin ]; then
-    ubiattach -p "/dev/$UBI_MTD" > /dev/null 2>&1
-    UBI_NUM=$(for d in /sys/class/ubi/ubi[0-9]*; do [ "$(cat "$d/mtd_num" 2>/dev/null)" = "${UBI_MTD#mtd}" ] && echo "${d##*ubi}"; done)
-    if [ -n "$UBI_NUM" ] && ubimkvol "/dev/ubi$UBI_NUM" -N factory -s 1MiB > /dev/null; then
-        for v in /sys/class/ubi/ubi${UBI_NUM}_*; do
-            [ "$(cat "$v/name" 2>/dev/null)" = factory ] && ubiupdatevol "/dev/${v##*/}" /tmp/lite-factory.bin
-        done
-        printf "        OK -- factory volume (MAC addresses) restored\n"
-    else
-        printf "        INFO: factory volume not restored; the first boot creates a new one\n"
-    fi
-    rm -f /tmp/lite-factory.bin
-fi
 sync
 printf "        OK -- NAND written\n\n"
 
@@ -204,6 +179,5 @@ printf "${GREEN}=================================================${NC}\n\n"
 printf "  Next steps:\n"
 printf "  1. Power off the board\n"
 printf "  2. Set SW3 to 1001 (NAND boot; the SD card is then ignored)\n"
-printf "  3. Power on. Without a saved 'factory' UBI volume the first boot\n"
-printf "     creates one with new MAC addresses (random, then fixed).\n"
+printf "  3. Power on\n"
 printf "  4. To install eMMC: /root/install-dir/install-emmc.sh\n\n"

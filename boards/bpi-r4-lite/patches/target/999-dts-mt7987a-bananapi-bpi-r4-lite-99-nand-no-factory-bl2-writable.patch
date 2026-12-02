@@ -1,0 +1,74 @@
+From: Petr Wozniak <petr.wozniak@gmail.com>
+Subject: arm64: dts: mediatek: bpi-r4-lite: nothing from the NAND "factory"
+ volume; writable BL2
+
+The NAND overlay takes the GMAC MAC addresses and the BE14 calibration from
+the UBI volume "factory". U-Boot adds this overlay whenever the board has
+the NAND, also when booting from SD or eMMC. The boards come without that
+data (the factory NAND area and the EEPROM are empty), so the volume is
+missing on any NAND that is not the factory one: the Ethernet driver then
+waits for it forever and mt7996e crashes in its error path. Drop those
+consumers, as on the BPI-R4: the GMACs get random addresses (the image
+keeps the first ones in the network config) and mt76 its default
+calibration.
+
+install-nand.sh writes the BL2 preloader from the SD card system, so the
+BL2 partition is writable.
+
+0
+0
+--- a/arch/arm64/boot/dts/mediatek/mt7987a-bananapi-bpi-r4-lite-nand.dtso	2026-12-02 16:55:31.945087591 +0100
++++ b/arch/arm64/boot/dts/mediatek/mt7987a-bananapi-bpi-r4-lite-nand.dtso	2026-12-02 16:55:31.945539287 +0100
+@@ -29,7 +29,6 @@
+ 					partition@0 {
+ 						label = "BL2";
+ 						reg = <0x00000 0x0200000>;
+-						read-only;
+ 					};
+ 
+ 					partition@200000 {
+@@ -95,44 +94,4 @@
+ 			rootdisk-spim-nand = <&ubi_root>;
+ 		};
+ 	};
+-
+-	fragment@2 {
+-		target = <&pcie0>;
+-		__overlay__ {
+-			slot0: pcie@0,0 {
+-				reg = <0x0000 0 0 0 0>;
+-
+-				wifi@0,0 {
+-					compatible = "mediatek,mt76";
+-					reg = <0x0000 0 0 0 0>;
+-					nvmem-cell-names = "eeprom";
+-					nvmem-cells = <&eeprom_wmac>;
+-				};
+-			};
+-		};
+-	};
+-
+-	fragment@3 {
+-		target = <&gmac0>;
+-		__overlay__ {
+-			nvmem-cell-names = "mac-address";
+-			nvmem-cells = <&gmac0_mac>;
+-		};
+-	};
+-
+-	fragment@4 {
+-		target = <&gmac1>;
+-		__overlay__ {
+-			nvmem-cell-names = "mac-address";
+-			nvmem-cells = <&gmac1_mac>;
+-		};
+-	};
+-
+-	fragment@5 {
+-		target = <&gmac2>;
+-		__overlay__ {
+-			nvmem-cell-names = "mac-address";
+-			nvmem-cells = <&gmac2_mac>;
+-		};
+-	};
+ };

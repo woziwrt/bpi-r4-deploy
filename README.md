@@ -445,14 +445,10 @@ Read the switches as A B C D. **C** chooses the SPI flash (0 = NAND, 1 = NOR —
 /root/install-dir/install-nand.sh
 ```
 
-It writes BL2 and the UBI partition. The factory NAND content is replaced; if the NAND already has our layout, its `factory` volume (the MAC addresses) is kept. Then:
-
-1. Power off, set SW3 to **`1001`**, power on.
-2. The first NAND boot creates the `factory` UBI volume if there is none (new, random but fixed MAC addresses).
+It writes BL2 and the UBI partition; the factory NAND content is replaced. Then power off, set SW3 to **`1001`** and power on.
 
 The NAND system is a complete system with Wi-Fi (the Lite NAND is 256 MB), so you can stop here.
 
-> **No network from the SD card on a new board?** Then use the U-Boot menu over the DEBUG console: power on from SD, pick *Install bootloader, recovery and production to NAND*, then continue at point 1 above.
 
 ### Step 3 — Optional: eMMC
 
@@ -472,16 +468,16 @@ LuCI → System → Backup / Flash Firmware with `…-bpi-r4-lite-squashfs-sysup
 
 Fixes on top of upstream OpenWrt, found on real hardware:
 
-- **Ethernet MAC addresses / `factory` volume.** The Lite device tree takes the Ethernet MAC addresses (and the Wi-Fi calibration) from a `factory` volume in the NAND UBI, and U-Boot adds the NAND part of the device tree also when booting from SD or eMMC. Without that volume the Ethernet driver waits forever — no LAN, no WAN — and the Wi-Fi driver (mt7996e) crashes in its error path. Upstream U-Boot gives `rootfs_data` all the free UBI space on the first NAND boot, so nothing can add the volume later. Our U-Boot creates an empty `factory` volume first, and the first Linux boot writes the MAC addresses into it (`/lib/preinit/75_lite_factory_volume`, which also creates the volume when booting from SD).
-- **WAN.** The WAN port is `eth1` in this kernel; the default configuration names a `wan` device that does not exist (`/etc/uci-defaults/97-lite-wan`).
+- **Ethernet without a `factory` volume.** The upstream Lite device tree takes the Ethernet MAC addresses and the Wi-Fi calibration from a `factory` volume in the NAND UBI, and U-Boot adds that NAND part of the device tree also when booting from SD or eMMC. The boards come without that data (the factory NAND area and the EEPROM are empty), so on any NAND but the factory one the volume is missing: the Ethernet driver waits forever — no LAN, no WAN — and the Wi-Fi driver (mt7996e) crashes in its error path. Our device tree reads nothing from it, as on the BPI-R4: the Ethernet ports get random MAC addresses, and the first boot keeps them in the network config, so they stay until the next installation; Wi-Fi uses the driver's default calibration.
+- **Ports.** The default network config names the ports of the upstream device tree (`lan1`–`lan4`, `sfp-lan`, `wan`); this kernel has `lan0`–`lan3`, `sfp0` and the WAN port as `eth1`. Without the fix `lan0` and `sfp0` are not in the LAN bridge and WAN never comes up (`/etc/uci-defaults/97-lite-network`).
 - **Boot after a kernel crash.** Upstream U-Boot then boots only a recovery image, which the NAND does not carry, and stops at its prompt; ours falls through to the normal boot.
 - **Writable NAND BL2**, so that `install-nand.sh` can replace the factory BL2 from Linux (kernel DTS patch in `boards/bpi-r4-lite/patches/target/`).
 - **Install scripts** `install-nand.sh` and `install-emmc.sh`, as for the BPI-R4.
 - `snand-img.bin` and `emmc-img.bin` whole-medium images, checked byte by byte against their parts in CI (`boards/bpi-r4-lite/check-images.py`).
 
-#### Fixing it by hand (upstream OpenWrt, no Ethernet)
+#### No Ethernet on plain upstream OpenWrt: creating the volume by hand
 
-If you run plain upstream OpenWrt and the board has no `eth0`/`eth1` (`dmesg` shows `15100000.ethernet: deferred probe pending`), create the volume from the U-Boot prompt over the DEBUG console (press ESC in the boot menu). The UBI needs 1 MiB free; `rootfs_data` usually takes all of it, so the commands remove it — OpenWrt creates it again, empty, on the next boot (your settings are lost). Skip `ubi remove rootfs_data` if `ubi info l` shows free space.
+Our images do not need this. If you run plain upstream OpenWrt and the board has no `eth0`/`eth1` (`dmesg` shows `15100000.ethernet: deferred probe pending`), create the volume from the U-Boot prompt over the DEBUG console (press ESC in the boot menu). The UBI needs 1 MiB free; `rootfs_data` usually takes all of it, so the commands remove it — OpenWrt creates it again, empty, on the next boot (your settings are lost). Skip `ubi remove rootfs_data` if `ubi info l` shows free space.
 
 ```
 ubi part ubi
@@ -496,7 +492,7 @@ boot
 
 The two `mw.b` lines are the MAC addresses of gmac0 (`02:11:22:33:44:54`) and gmac1 (`…:55`) — pick your own locally administered pair (first byte `02`, even last byte for gmac0).
 
-> ⚠️ **SW3 = 0000 boots from SD with the NAND attached.** Linux then attaches the NAND as UBI. On a new board this can replace the factory NAND content (the factory system and its data) even before you run `install-nand.sh`. Our boards had no Wi-Fi calibration there; the MAC addresses are then new.
+> ⚠️ **SW3 = 0000 boots from SD with the NAND attached.** Linux then attaches the NAND as UBI. On a new board this can replace the factory NAND content even before you run `install-nand.sh`. The boards we have seen carried no MAC addresses or Wi-Fi calibration there.
 
 ---
 

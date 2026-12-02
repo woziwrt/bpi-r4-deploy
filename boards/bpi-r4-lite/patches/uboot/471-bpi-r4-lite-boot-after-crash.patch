@@ -1,0 +1,40 @@
+From: Petr Wozniak <petr.wozniak@gmail.com>
+Subject: bpi-r4-lite: boot the system after a crash when there is no recovery
+
+After a kernel crash (pstore) bootcmd ran only boot_recovery; without a
+recovery image the board stopped at the U-Boot prompt. Try recovery, then
+fall through to the normal boot.
+
+--- a/defenvs/bananapi_bpi-r4-lite_emmc_env	2026-12-02 16:46:53.002864415 +0100
++++ b/defenvs/bananapi_bpi-r4-lite_emmc_env	2026-12-02 16:46:53.003787609 +0100
+@@ -2,7 +2,7 @@
+ serverip=192.168.1.254
+ loadaddr=0x48000000
+ console=earlycon=uart8250,mmio32,0x11000000 console=ttyS0
+-bootcmd=if pstore check ; then run boot_recovery ; else run boot_emmc ; fi
++bootcmd=if pstore check ; then run boot_recovery ; fi ; run boot_emmc
+ bootconf=config-mt7987a-bananapi-bpi-r4-lite
+ bootconf_base=config-mt7987a-bananapi-bpi-r4-lite#mt7987a-bananapi-bpi-r4-lite-1pcie-2L
+ bootconf_nor=mt7987a-bananapi-bpi-r4-lite-nor
+--- a/defenvs/bananapi_bpi-r4-lite_sdmmc_env	2026-12-02 16:46:53.005705559 +0100
++++ b/defenvs/bananapi_bpi-r4-lite_sdmmc_env	2026-12-02 16:46:53.006787714 +0100
+@@ -2,7 +2,7 @@
+ serverip=192.168.1.254
+ loadaddr=0x48000000
+ console=earlycon=uart8250,mmio32,0x11000000 console=ttyS0
+-bootcmd=if pstore check ; then run boot_recovery ; else run boot_sdmmc ; fi
++bootcmd=if pstore check ; then run boot_recovery ; fi ; run boot_sdmmc
+ bootconf=config-mt7987a-bananapi-bpi-r4-lite
+ bootconf_base=config-mt7987a-bananapi-bpi-r4-lite#mt7987a-bananapi-bpi-r4-lite-1pcie-2L
+ bootconf_nor=mt7987a-bananapi-bpi-r4-lite-nor
+--- a/defenvs/bananapi_bpi-r4-lite_snand_env	2026-12-02 16:46:52.999796199 +0100
++++ b/defenvs/bananapi_bpi-r4-lite_snand_env	2026-12-02 16:46:53.000787504 +0100
+@@ -8,7 +8,7 @@
+ bootconf_nand=mt7987a-bananapi-bpi-r4-lite-nand
+ bootconf_sd=mt7987a-bananapi-bpi-r4-lite-sd
+ bootconf_emmc=mt7987a-bananapi-bpi-r4-lite-emmc
+-bootcmd=if pstore check ; then run boot_recovery ; else run boot_ubi ; fi
++bootcmd=if pstore check ; then run boot_recovery ; fi ; run boot_ubi
+ bootdelay=0
+ bootfile=openwrt-mediatek-filogic-bananapi_bpi-r4-lite-initramfs-recovery.itb
+ bootfile_bl2=openwrt-mediatek-filogic-bananapi_bpi-r4-lite-snand-preloader.bin

@@ -1,0 +1,10 @@
+#!/bin/sh
+# /etc/uci-defaults/97-lite-wan (BPI-R4 Lite)
+# The WAN port of the Lite is the second GMAC on its own (eth1); there is no
+# DSA port called "wan" in this kernel's DTS, so WAN would never come up.
+[ "$(uci -q get network.wan.device)" = wan ] || exit 0
+[ -e /sys/class/net/wan ] && exit 0
+uci set network.wan.device='eth1'
+uci -q get network.wan6 >/dev/null && uci set network.wan6.device='eth1'
+uci commit network
+exit 0

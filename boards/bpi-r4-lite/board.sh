@@ -23,6 +23,10 @@ board_tree() {
 	# it out too).
 	python3 "$REPO/boards/bpi-r4-lite/lite-artifacts.py" target/linux/mediatek/image/filogic.mk
 
+	# Kernel DTS: a writable NAND BL2 partition, so that install-nand.sh can
+	# replace the factory BL2 from the SD card system.
+	\cp "$REPO"/boards/bpi-r4-lite/patches/target/*.patch target/linux/mediatek/patches-6.12/
+
 	# MTK patches-base 1120 adds an &hnat node to the OpenWrt copy of the Lite
 	# DTS; the hnat label only exists with MTK's Logan HNAT driver, which we do
 	# not use. Since 1132 the DTB is built from the kernel tree instead, so

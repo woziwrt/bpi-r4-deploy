@@ -1,14 +1,23 @@
 #!/bin/sh
 # /etc/uci-defaults/99-set-hostname (BPI-R4 Lite)
-if grep -q 'ubi' /proc/cmdline; then
-    hostname="BPI-R4-Lite-NAND"
-elif [ -f /sys/firmware/devicetree/base/chosen/rootdisk-emmc ]; then
-    hostname="BPI-R4-Lite-eMMC"
-elif [ -f /sys/firmware/devicetree/base/chosen/rootdisk-sd ]; then
-    hostname="BPI-R4-Lite-SD"
-else
-    hostname="BPI-R4-Lite"
-fi
+# Boot medium from the device tree: U-Boot points /chosen/rootdisk at the root
+# it booted (rootdisk-sd, -emmc or -spim-nand). /proc/cmdline does not tell:
+# it carries ubi.block=0,firmware on every medium.
+lite_boot_medium() {
+	local c=/sys/firmware/devicetree/base/chosen r m
+	r=$(hexdump -v -e '4/1 "%02x"' "$c/rootdisk" 2>/dev/null)
+	[ -n "$r" ] || return 0
+	for m in sd emmc spim-nand; do
+		[ "$(hexdump -v -e '4/1 "%02x"' "$c/rootdisk-$m" 2>/dev/null)" = "$r" ] && { echo "$m"; return 0; }
+	done
+}
+
+case "$(lite_boot_medium)" in
+spim-nand) hostname="BPI-R4-Lite-NAND" ;;
+emmc)      hostname="BPI-R4-Lite-eMMC" ;;
+sd)        hostname="BPI-R4-Lite-SD" ;;
+*)         hostname="BPI-R4-Lite" ;;
+esac
 uci set system.@system[0].hostname="$hostname"
 uci commit system
 exit 0

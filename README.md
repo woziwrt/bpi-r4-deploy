@@ -17,6 +17,7 @@ Ready-made images are in [Releases](https://github.com/woziwrt/bpi-r4-deploy/rel
 - [Part B — BPI-R4: UniFi stack](#part-b--bpi-r4-unifi-stack)
 - [Part C — BPI-R4 Pro 8X: Install](#part-c--bpi-r4-pro-8x-install)
 - [Part D — BPI-R4 Pro 8X: UniFi stack](#part-d--bpi-r4-pro-8x-unifi-stack)
+- [Part L — BPI-R4 Lite](#part-l--bpi-r4-lite)
 - [Updating](#updating)
 - [Part E — Fork and customize](#part-e--fork-and-customize)
 - [NVMe partition layout](#nvme-partition-layout)
@@ -404,6 +405,83 @@ Cameras and access points are adopted as in Part B — see [Adding a camera](#ad
 
 ---
 
+## Part L — BPI-R4 Lite
+
+The **BPI-R4 Lite** (MT7987A, 256 MB SPI-NAND, eMMC, BE14 Wi-Fi 7 card) is a different SoC from the BPI-R4 and has its own release, **`release-lite`** (Wi-Fi). BPI-R4 and Pro 8X images do not work on the Lite and the other way round. There is one Lite release for every board: it also runs as a wired router when the Wi-Fi card is not fitted, and it fits the 256 MB NAND. Tested on the 2 GB board (the only one on sale we know of); a 4 GB board is untested. It runs upstream OpenWrt's Lite support (U-Boot, TF-A, device trees) with a few fixes listed [below](#what-our-lite-images-change).
+
+> **Tested hardware:** BPI-R4 Lite with the BE14 card, SD → NAND → eMMC.
+
+### Lite boot switch (SW3)
+
+| Boot medium | SW3 | |
+|---|---|---|
+| SD card | `0000` | |
+| NAND | `1001` | D=1 puts the shared SD/eMMC controller on the eMMC, so an inserted SD card is ignored |
+| eMMC | `1101` | |
+
+Read the switches as A B C D. **C** chooses the SPI flash (0 = NAND, 1 = NOR — the Lite carries NAND), **D** chooses the MMC device (0 = SD card, 1 = eMMC).
+
+**Console:** the USB-C port marked DEBUG is a USB serial adapter on the board — any USB cable, 115200 8N1 (on a Mac `/dev/cu.usbmodem*`). You do not need it for the steps below, but it shows the U-Boot menu and every boot message.
+
+### Release files
+
+| File | Used for |
+|---|---|
+| `…-bpi-r4-lite-sdcard.img.gz` | microSD card — flash with Etcher, boots on its own |
+| `…-bpi-r4-lite-snand-img.bin` | NAND, written by `install-nand.sh` (BL2 + UBI: U-Boot, its environment, the system) |
+| `…-bpi-r4-lite-emmc-img.bin` | eMMC, written by `install-emmc.sh` |
+| `…-bpi-r4-lite-squashfs-sysupgrade.itb` | firmware update with `sysupgrade` |
+| `…-preloader.bin`, `…-bl31-uboot.fip` | the bootloaders on their own (U-Boot menu / TFTP recovery) |
+
+### Step 1 — SD card
+
+1. From [`release-lite`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-lite) download `openwrt-mediatek-filogic-bananapi_bpi-r4-lite-sdcard.img.gz` and flash it with [Balena Etcher](https://etcher.balena.io/).
+2. Insert the card, set SW3 to **`0000`**, power on.
+3. Connect the **WAN** port to your network (for the downloads) and a PC to a LAN port: `ssh root@192.168.1.1` (no password).
+
+### Step 2 — NAND
+
+```
+/root/install-dir/install-nand.sh
+```
+
+It writes BL2 and the UBI partition. The factory NAND content is replaced; if the NAND already has our layout, its `factory` volume (the MAC addresses) is kept. Then:
+
+1. Power off, set SW3 to **`1001`**, power on.
+2. The first NAND boot creates the `factory` UBI volume if there is none (new, random but fixed MAC addresses).
+
+The NAND system is a complete system with Wi-Fi (the Lite NAND is 256 MB), so you can stop here.
+
+> **No network from the SD card on a new board?** Then use the U-Boot menu over the DEBUG console: power on from SD, pick *Install bootloader, recovery and production to NAND*, then continue at point 1 above.
+
+### Step 3 — Optional: eMMC
+
+From the NAND system (SW3 `1001`):
+
+```
+/root/install-dir/install-emmc.sh
+```
+
+Then power off, set SW3 to **`1101`** and power on.
+
+### Updating
+
+LuCI → System → Backup / Flash Firmware with `…-bpi-r4-lite-squashfs-sysupgrade.itb`, or `sysupgrade /tmp/<file>.itb`. Settings are kept on SD, NAND and eMMC.
+
+### What our Lite images change
+
+Fixes on top of upstream OpenWrt, found on real hardware:
+
+- **Ethernet MAC addresses / `factory` volume.** The Lite device tree takes the Ethernet MAC addresses (and the Wi-Fi calibration) from a `factory` volume in the NAND UBI, and U-Boot adds the NAND part of the device tree also when booting from SD or eMMC. Without that volume the Ethernet driver waits forever — no LAN, no WAN — and no image or U-Boot menu entry creates it. Our images create it on the first boot (`/lib/preinit/75_lite_factory_volume`).
+- **WAN.** The WAN port is `eth1` in this kernel; the default configuration names a `wan` device that does not exist (`/etc/uci-defaults/97-lite-wan`).
+- **Writable NAND BL2**, so that `install-nand.sh` can replace the factory BL2 from Linux (kernel DTS patch in `boards/bpi-r4-lite/patches/target/`).
+- **Install scripts** `install-nand.sh` and `install-emmc.sh`, as for the BPI-R4.
+- `snand-img.bin` and `emmc-img.bin` whole-medium images, checked byte by byte against their parts in CI (`boards/bpi-r4-lite/check-images.py`).
+
+> ⚠️ **SW3 = 0000 boots from SD with the NAND attached.** Linux then attaches the NAND as UBI. On a new board this can replace the factory NAND content (the factory system and its data) even before you run `install-nand.sh`. Our boards had no Wi-Fi calibration there; the MAC addresses are then new.
+
+---
+
 ## Updating
 
 Update a running system with the release's `.itb` file (`bpi-r4.itb`, `bpi-r4-poe.itb` or `bpi-r4-pro-8x.itb`):
@@ -435,6 +513,7 @@ Fork this repository to build your own releases.
 3. **Actions** → pick the workflow for your board → **Run workflow** from `main`:
    - **BPI-R4** — *Build BPI-R4 Deploy*, variant **standard** or **wired**
    - **BPI-R4 Pro 8X** — *Build BPI-R4 Pro 8X*, variant **Pro-8X-wifi** or **Pro-8X-wired**
+   - **BPI-R4 Lite** — *Build BPI-R4 Lite* (release `release-lite`)
    - Tick **publish** to turn the build into releases. Unticked, the images are only kept for 14 days as a workflow artifact (handy for testing).
 4. After about 2–3 hours the releases appear in your fork.
 
@@ -446,7 +525,7 @@ The Pro 8X `install-nand.sh`, `install-emmc.sh` and `install-nvme.sh` do not ask
 Both boards are built by one script:
 
 ```
-./build.sh <bpi-r4|bpi-r4-pro-8x> <standard|wired>
+./build.sh <bpi-r4|bpi-r4-pro-8x|bpi-r4-lite> <standard|wired>
 ```
 
 | Path | What it holds |

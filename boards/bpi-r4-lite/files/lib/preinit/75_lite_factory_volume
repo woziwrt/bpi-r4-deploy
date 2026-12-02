@@ -1,0 +1,57 @@
+# BPI-R4 Lite: the Ethernet MAC addresses (and the Wi-Fi calibration) come
+# from the UBI volume "factory" on the SPI-NAND (upstream DTS overlay
+# mt7987a-bananapi-bpi-r4-lite-nand). U-Boot adds that overlay whenever the
+# NAND is there, also when booting from SD or eMMC. Without the volume the
+# Ethernet driver waits for it forever: no eth0/eth1, no LAN, no WAN.
+#
+# Neither snand-img.bin nor U-Boot's "Install ... to NAND" creates it, and the
+# factory one is lost once the NAND carries the upstream UBI layout. So create
+# it here, before mount_root (80_) gives the free UBI space to rootfs_data,
+# with a random locally administered MAC pair that then stays the same.
+# Creating the volume also lets the waiting Ethernet driver probe at once.
+
+lite_factory_volume() {
+	local v vol="" cur r b0 b5
+
+	case "$(board_name)" in
+	bananapi,bpi-r4-lite) ;;
+	*) return 0 ;;
+	esac
+	[ -e /sys/class/ubi/ubi0 ] || return 0
+
+	for v in /sys/class/ubi/ubi0_*; do
+		[ "$(cat "$v/name" 2>/dev/null)" = factory ] && vol="/dev/${v##*/}"
+	done
+	if [ -z "$vol" ]; then
+		ubimkvol /dev/ubi0 -N factory -s 1MiB >/dev/null 2>&1 || {
+			echo "lite: no free UBI space for the factory volume" > /dev/kmsg
+			return 0
+		}
+		for v in /sys/class/ubi/ubi0_*; do
+			[ "$(cat "$v/name" 2>/dev/null)" = factory ] && vol="/dev/${v##*/}"
+		done
+		[ -n "$vol" ] || return 0
+	fi
+
+	# gmac0 MAC at 0xffff4, gmac1 at 0xffffa; keep a pair that is already there
+	cur=$(hexdump -v -s 1048564 -n 6 -e '6/1 "%02x"' "$vol" 2>/dev/null)
+	case "$cur" in
+	""|ffffffffffff|000000000000) ;;
+	*) return 0 ;;
+	esac
+
+	r=$(hexdump -v -n 6 -e '6/1 "%02x "' /dev/urandom)
+	set -- $r
+	b0=$(printf '%02x' $(( (0x$1 & 0xfc) | 0x02 )))
+	b5=$(( 0x$6 & 0xfe ))
+	dd if=/dev/zero bs=1024 count=1024 2>/dev/null | tr '\000' '\377' > /tmp/lite-factory.bin
+	printf "\\x$b0\\x$2\\x$3\\x$4\\x$5\\x$(printf '%02x' $b5)" |
+		dd of=/tmp/lite-factory.bin bs=1 seek=1048564 conv=notrunc 2>/dev/null
+	printf "\\x$b0\\x$2\\x$3\\x$4\\x$5\\x$(printf '%02x' $((b5 + 1)))" |
+		dd of=/tmp/lite-factory.bin bs=1 seek=1048570 conv=notrunc 2>/dev/null
+	ubiupdatevol "$vol" /tmp/lite-factory.bin &&
+		echo "lite: UBI volume factory written, MAC $b0:$2:$3:$4:$5:$(printf '%02x' $b5)" > /dev/kmsg
+	rm -f /tmp/lite-factory.bin
+}
+
+boot_hook_add preinit_main lite_factory_volume

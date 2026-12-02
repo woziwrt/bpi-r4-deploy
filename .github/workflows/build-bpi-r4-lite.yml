@@ -1,6 +1,6 @@
 # Builds the BPI-R4 Lite (MT7987A) with ./build.sh bpi-r4-lite standard.
 # A separate workflow on purpose: a Lite failure never blocks the BPI-R4
-# releases, and this one only ever touches the release-lite-standard tag.
+# releases, and this one only ever touches the release-lite tag.
 # The upstream revisions come from pins.conf; the dispatch inputs
 # openwrt_commit/mtk_commit override them for a trial build.
 # The images are always kept as a workflow artifact for 14 days; they replace
@@ -29,7 +29,7 @@ on:
         required: false
         default: ''
       publish:
-        description: 'Publish to release-lite-standard (unchecked: images only as a workflow artifact)'
+        description: 'Publish to release-lite (unchecked: images only as a workflow artifact)'
         required: false
         default: false
         type: boolean
@@ -119,27 +119,33 @@ jobs:
           ROOT=openwrt/files
           find "$ROOT" -type f | sort
           bad=0
-          for f in root/install-dir etc/init.d/mtk-led-fix \
+          for f in root/install-dir/install-nvme.sh root/install-dir/install-nvme-unifi.sh \
+                   etc/init.d/mtk-led-fix \
                    etc/uci-defaults/94-port-led-names etc/uci-defaults/95-mtk-led-fix-enable; do
             if [ -e "$ROOT/$f" ]; then echo "R4-only file in the Lite image: $f"; bad=1; fi
+          done
+          # the install scripts in the image must be the Lite ones
+          for f in "$ROOT"/root/install-dir/*; do
+            [ -e "$f" ] || continue
+            grep -q "BPI-R4 Lite" "$f" || { echo "not a Lite install script: $f"; bad=1; }
           done
           [ $bad = 0 ]
 
       - name: Upload images as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: images-bpi-r4-lite-standard
+          name: images-bpi-r4-lite
           path: rel-lite/
           if-no-files-found: error
           retention-days: 14
 
-      - name: Delete existing release-lite-standard
+      - name: Delete existing release-lite
         if: github.event.inputs.publish == 'true'
         uses: actions/github-script@v7
         with:
           script: |
             const { owner, repo } = context.repo;
-            const tag = 'release-lite-standard';
+            const tag = 'release-lite';
             const releases = await github.rest.repos.listReleases({ owner, repo, per_page: 100 });
             for (const rel of releases.data) {
               if (rel.tag_name === tag) {
@@ -152,11 +158,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish release-lite-standard
+      - name: Publish release-lite
         if: github.event.inputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: release-lite-standard
+          tag_name: release-lite
           name: "BPI-R4 Lite standard WiFi (latest)"
           body: |
             Board: BPI-R4 Lite (MT7987A) | Variant: standard (WiFi, BE14)

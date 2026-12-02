@@ -163,9 +163,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: release-lite
-          name: "BPI-R4 Lite standard WiFi (latest)"
+          name: "BPI-R4 Lite (latest)"
           body: |
-            Board: BPI-R4 Lite (MT7987A) | Variant: standard (WiFi, BE14)
+            Board: BPI-R4 Lite (MT7987A) | One image: with the BE14 Wi-Fi card or wired (without it)
             Commit: ${{ github.event.inputs.repo_commit || github.sha }}
           files: rel-lite/*
         env:

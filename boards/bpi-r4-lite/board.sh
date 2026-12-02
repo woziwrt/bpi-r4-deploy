@@ -27,6 +27,11 @@ board_tree() {
 	# replace the factory BL2 from the SD card system.
 	\cp "$REPO"/boards/bpi-r4-lite/patches/target/*.patch target/linux/mediatek/patches-6.12/
 
+	# U-Boot: an empty "factory" volume before rootfs_data takes the free UBI
+	# space (the DTS reads the MAC addresses from it), and a normal boot
+	# after a kernel crash when there is no recovery image.
+	\cp "$REPO"/boards/bpi-r4-lite/patches/uboot/*.patch package/boot/uboot-mediatek/patches/
+
 	# MTK patches-base 1120 adds an &hnat node to the OpenWrt copy of the Lite
 	# DTS; the hnat label only exists with MTK's Logan HNAT driver, which we do
 	# not use. Since 1132 the DTB is built from the kernel tree instead, so

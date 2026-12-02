@@ -472,8 +472,9 @@ LuCI → System → Backup / Flash Firmware with `…-bpi-r4-lite-squashfs-sysup
 
 Fixes on top of upstream OpenWrt, found on real hardware:
 
-- **Ethernet MAC addresses / `factory` volume.** The Lite device tree takes the Ethernet MAC addresses (and the Wi-Fi calibration) from a `factory` volume in the NAND UBI, and U-Boot adds the NAND part of the device tree also when booting from SD or eMMC. Without that volume the Ethernet driver waits forever — no LAN, no WAN — and no image or U-Boot menu entry creates it. Our images create it on the first boot (`/lib/preinit/75_lite_factory_volume`).
+- **Ethernet MAC addresses / `factory` volume.** The Lite device tree takes the Ethernet MAC addresses (and the Wi-Fi calibration) from a `factory` volume in the NAND UBI, and U-Boot adds the NAND part of the device tree also when booting from SD or eMMC. Without that volume the Ethernet driver waits forever — no LAN, no WAN — and the Wi-Fi driver (mt7996e) crashes in its error path. Upstream U-Boot gives `rootfs_data` all the free UBI space on the first NAND boot, so nothing can add the volume later. Our U-Boot creates an empty `factory` volume first, and the first Linux boot writes the MAC addresses into it (`/lib/preinit/75_lite_factory_volume`, which also creates the volume when booting from SD).
 - **WAN.** The WAN port is `eth1` in this kernel; the default configuration names a `wan` device that does not exist (`/etc/uci-defaults/97-lite-wan`).
+- **Boot after a kernel crash.** Upstream U-Boot then boots only a recovery image, which the NAND does not carry, and stops at its prompt; ours falls through to the normal boot.
 - **Writable NAND BL2**, so that `install-nand.sh` can replace the factory BL2 from Linux (kernel DTS patch in `boards/bpi-r4-lite/patches/target/`).
 - **Install scripts** `install-nand.sh` and `install-emmc.sh`, as for the BPI-R4.
 - `snand-img.bin` and `emmc-img.bin` whole-medium images, checked byte by byte against their parts in CI (`boards/bpi-r4-lite/check-images.py`).

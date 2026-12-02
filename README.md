@@ -407,7 +407,7 @@ Cameras and access points are adopted as in Part B — see [Adding a camera](#ad
 
 ## Part L — BPI-R4 Lite
 
-The **BPI-R4 Lite** (MT7987A, 256 MB SPI-NAND, eMMC, BE14 Wi-Fi 7 card) is a different SoC from the BPI-R4 and has its own release, **`release-lite`** (Wi-Fi). BPI-R4 and Pro 8X images do not work on the Lite and the other way round. There is one Lite release for every board: it also runs as a wired router when the Wi-Fi card is not fitted, and it fits the 256 MB NAND. Tested on the 2 GB board. It runs upstream OpenWrt's Lite support (U-Boot, TF-A, device trees) with a few fixes listed [below](#what-our-lite-images-change).
+The **BPI-R4 Lite** (MT7987A, 256 MB SPI-NAND, eMMC, BE14 Wi-Fi 7 card) is a different SoC from the BPI-R4 and has its own release, **`release-lite`** (Wi-Fi). BPI-R4 and Pro 8X images do not work on the Lite and the other way round. There is one Lite release for every board: it also runs as a wired router when the Wi-Fi card is not fitted, and it fits the 256 MB NAND. Tested on the 2 GB board. It is built like our other boards, on upstream OpenWrt with the MediaTek SDK (for the Wi-Fi 7 stack), with a few fixes listed [below](#what-our-lite-images-change).
 
 > **Tested hardware:** BPI-R4 Lite with the BE14 card, SD → NAND → eMMC.
 
@@ -466,31 +466,14 @@ LuCI → System → Backup / Flash Firmware with `…-bpi-r4-lite-squashfs-sysup
 
 ### What our Lite images change
 
-Fixes on top of upstream OpenWrt, found on real hardware:
+Fixes found on real hardware. The first two come from the MediaTek SDK, which replaces upstream OpenWrt's Lite device tree with MediaTek's own; plain upstream OpenWrt does not have them:
 
-- **Ethernet without a `factory` volume.** The upstream Lite device tree takes the Ethernet MAC addresses and the Wi-Fi calibration from a `factory` volume in the NAND UBI, and U-Boot adds that NAND part of the device tree also when booting from SD or eMMC. The boards come without that data (the factory NAND area and the EEPROM are empty), so on any NAND but the factory one the volume is missing: the Ethernet driver waits forever — no LAN, no WAN — and the Wi-Fi driver (mt7996e) crashes in its error path. Our device tree reads nothing from it, as on the BPI-R4, and Wi-Fi uses the driver's default calibration. The LAN and WAN MAC addresses come from the chip ID in the SoC eFuse instead (locally administered, WAN = LAN + 1), so a board keeps the same addresses on SD, NAND and eMMC and after every installation.
-- **Ports.** The default network config names the ports of the upstream device tree (`lan1`–`lan4`, `sfp-lan`, `wan`); this kernel has `lan0`–`lan3`, `sfp0` and the WAN port as `eth1`. Without the fix `lan0` and `sfp0` are not in the LAN bridge and WAN never comes up (`/etc/uci-defaults/97-lite-network`).
-- **Boot after a kernel crash.** Upstream U-Boot then boots only a recovery image, which the NAND does not carry, and stops at its prompt; ours falls through to the normal boot.
+- **Ethernet without a `factory` volume.** The MediaTek SDK device tree takes the Ethernet MAC addresses and the Wi-Fi calibration from a `factory` volume in the NAND UBI, and U-Boot adds that NAND part of the device tree also when booting from SD or eMMC. The boards come without that data (the factory NAND area and the EEPROM are empty), so on any NAND but the factory one the volume is missing: the Ethernet driver waits forever — no LAN, no WAN — and the Wi-Fi driver (mt7996e) crashes in its error path. Our device tree reads nothing from it, as on the BPI-R4, and Wi-Fi uses the driver's default calibration. The LAN and WAN MAC addresses come from the chip ID in the SoC eFuse instead (locally administered, WAN = LAN + 1), so a board keeps the same addresses on SD, NAND and eMMC and after every installation.
+- **Ports.** The default network config names the ports of upstream OpenWrt's device tree (`lan1`–`lan4`, `sfp-lan`, `wan`); the MediaTek SDK one has `lan0`–`lan3`, `sfp0` and the WAN port as `eth1`. Without the fix `lan0` and `sfp0` are not in the LAN bridge and WAN never comes up (`/etc/uci-defaults/97-lite-network`).
+- **Boot after a kernel crash.** OpenWrt's U-Boot for the Lite then boots only a recovery image, which the NAND does not carry, and stops at its prompt; ours falls through to the normal boot.
 - **Writable NAND BL2**, so that `install-nand.sh` can replace the factory BL2 from Linux (kernel DTS patch in `boards/bpi-r4-lite/patches/target/`).
 - **Install scripts** `install-nand.sh` and `install-emmc.sh`, as for the BPI-R4.
 - `snand-img.bin` and `emmc-img.bin` whole-medium images, checked byte by byte against their parts in CI (`boards/bpi-r4-lite/check-images.py`).
-
-#### No Ethernet on plain upstream OpenWrt: creating the volume by hand
-
-Our images do not need this. If you run plain upstream OpenWrt and the board has no `eth0`/`eth1` (`dmesg` shows `15100000.ethernet: deferred probe pending`), create the volume from the U-Boot prompt over the DEBUG console (press ESC in the boot menu). The UBI needs 1 MiB free; `rootfs_data` usually takes all of it, so the commands remove it — OpenWrt creates it again, empty, on the next boot (your settings are lost). Skip `ubi remove rootfs_data` if `ubi info l` shows free space.
-
-```
-ubi part ubi
-ubi remove rootfs_data
-ubi create factory 0x100000 dynamic
-mw.b 0x50000000 ff 0x100000
-mw.b 0x500ffff4 02; mw.b 0x500ffff5 11; mw.b 0x500ffff6 22; mw.b 0x500ffff7 33; mw.b 0x500ffff8 44; mw.b 0x500ffff9 54
-mw.b 0x500ffffa 02; mw.b 0x500ffffb 11; mw.b 0x500ffffc 22; mw.b 0x500ffffd 33; mw.b 0x500ffffe 44; mw.b 0x500fffff 55
-ubi write 0x50000000 factory 0x100000
-boot
-```
-
-The two `mw.b` lines are the MAC addresses of gmac0 (`02:11:22:33:44:54`) and gmac1 (`…:55`) — pick your own locally administered pair (first byte `02`, even last byte for gmac0).
 
 > ⚠️ **SW3 = 0000 boots from SD with the NAND attached.** Linux then attaches the NAND as UBI. On a new board this can replace the factory NAND content even before you run `install-nand.sh`. The boards we have seen carried no MAC addresses or Wi-Fi calibration there.
 

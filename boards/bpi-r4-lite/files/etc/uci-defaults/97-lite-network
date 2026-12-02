@@ -4,9 +4,29 @@
 # this kernel's DTS has lan0-lan3 and sfp0 on the switch and the WAN port
 # as the second GMAC, eth1. Without this lan0 and sfp0 are not in br-lan and
 # WAN never comes up.
-# The board carries no MAC addresses, so the kernel gives random ones at
-# every boot: keep the first ones in the config (board.d already keeps the
-# WAN one, eth0 + 1, on the "wan" device).
+# The board carries no MAC addresses (empty EEPROM, no factory data), so the
+# kernel gives the GMACs random ones at every boot. The LAN and WAN addresses
+# come from the chip ID in the SoC eFuse instead (16 bytes at 0x140, as on our
+# MT7988 boards): the same board keeps the same addresses on SD, NAND and
+# eMMC and after every installation. LAN = md5(ID), locally administered;
+# WAN = LAN + 1. Without a readable ID, the first random ones are kept.
+
+efuse_mac() {
+	local e="" d id h
+	for d in /sys/bus/nvmem/devices/*/; do
+		case "$(readlink -f "$d")" in *efuse*) [ -r "$d/nvmem" ] && { e="$d/nvmem"; break; } ;; esac
+	done
+	[ -n "$e" ] || return 1
+	id=$(dd if="$e" bs=1 skip=320 count=16 2>/dev/null | hexdump -v -e '1/1 "%02x"')
+	case "$id" in ""|00000000000000000000000000000000|ffffffffffffffffffffffffffffffff) return 1 ;; esac
+	h=$(printf '%s' "$id" | md5sum | cut -c1-12)
+	h=$(printf '%012x' $(( (0x$h & 0xfeffffffffff) | 0x020000000000 )))
+	echo "$h" | sed -e 's/../&:/g' -e 's/:$//'
+}
+
+. /lib/functions/system.sh
+lan_mac=$(efuse_mac) || lan_mac=$(cat /sys/class/net/eth0/address 2>/dev/null)
+wan_mac=$(macaddr_add "$lan_mac" 1)
 
 dev_section() {
 	uci show network 2>/dev/null |
@@ -19,8 +39,7 @@ if [ -n "$s" ]; then
 	for p in lan0 lan1 lan2 lan3 sfp0; do
 		[ -e /sys/class/net/$p ] && uci add_list network.$s.ports=$p
 	done
-	mac=$(cat /sys/class/net/eth0/address 2>/dev/null)
-	[ -n "$mac" ] && [ -z "$(uci -q get network.$s.macaddr)" ] && uci set network.$s.macaddr="$mac"
+	[ -n "$lan_mac" ] && uci set network.$s.macaddr="$lan_mac"
 fi
 
 if [ "$(uci -q get network.wan.device)" = wan ] && [ ! -e /sys/class/net/wan ]; then
@@ -31,9 +50,10 @@ if [ "$(uci -q get network.wan.device)" = wan ] && [ ! -e /sys/class/net/wan ]; 
 		uci set network.$s.name='eth1'
 	else
 		uci add network device > /dev/null
-		uci set network.@device[-1].name='eth1'
-		uci set network.@device[-1].macaddr="$(cat /sys/class/net/eth1/address 2>/dev/null)"
+		s='@device[-1]'
+		uci set network.$s.name='eth1'
 	fi
+	[ -n "$wan_mac" ] && uci set network.$s.macaddr="$wan_mac"
 fi
 
 uci commit network

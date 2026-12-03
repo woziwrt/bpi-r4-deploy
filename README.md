@@ -477,6 +477,14 @@ Fixes found on real hardware. The first two come from the MediaTek SDK, which re
 
 > ⚠️ **SW3 = 0000 boots from SD with the NAND attached.** Linux then attaches the NAND as UBI. On a new board this can replace the factory NAND content even before you run `install-nand.sh`. The boards we have seen carried no MAC addresses or Wi-Fi calibration there.
 
+### Lite SFP port: 1G or 2.5G modules only
+
+The Lite's SFP port (`sfp0`) sits behind the built-in switch and talks to a module at **2.5 Gbit/s at most** (2500base-x, 1000base-x, SGMII). **10G modules do not work there, not even on a 1G cable**: a 10G copper module speaks only 10GBASE-R to the router, whatever speed its cable runs at, and the Lite cannot (the BPI-R4 and the Pro 8X can, so the same modules work on them).
+
+Tested on 3 Dec 2026, all three refused (`no common interface modes` / `PHY has no common interfaces`): OEM `SFP-10G-T` rev A (Realtek, no PHY access), OEM `SFP+-T` rev 1, OEM `SFP-10G-T` rev 1 (Aquantia AQR113C – the chip could do 2500base-x, but the module sets it to 10GBASE-R only).
+
+For copper use a **2.5GBASE-T** module (usually Realtek RTL8221B, 2500base-x to the router) or a **1000BASE-T** one; for fibre a 1G or 2.5G module.
+
 ---
 
 ## Updating

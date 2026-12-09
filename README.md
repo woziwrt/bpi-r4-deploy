@@ -409,6 +409,8 @@ Cameras and access points are adopted as in Part B — see [Adding a camera](#ad
 
 The **BPI-R4 Lite** (MT7987A, 256 MB SPI-NAND, eMMC, BE14 Wi-Fi 7 card) is a different SoC from the BPI-R4 and has its own release, **`release-lite`** (Wi-Fi). BPI-R4 and Pro 8X images do not work on the Lite and the other way round. There is one Lite release for every board: it also runs as a wired router when the Wi-Fi card is not fitted, and it fits the 256 MB NAND. Tested on the 2 GB board. It is built like our other boards, on upstream OpenWrt with the MediaTek SDK (for the Wi-Fi 7 stack), with a few fixes listed [below](#what-our-lite-images-change).
 
+> **Lite in a Wi-Fi 7 mesh:** the same board with our EasyMesh layer is the pre-release [`lite-preview`](https://github.com/woziwrt/openwrt-easymesh-wifi7/releases/tag/lite-preview) of [openwrt-easymesh-wifi7](https://github.com/woziwrt/openwrt-easymesh-wifi7#bpi-r4-lite-preview) (it joins a mesh of BPI-R4 / Pro 8X boxes).
+
 > **Tested hardware:** BPI-R4 Lite with the BE14 card, SD → NAND → eMMC.
 
 ### Lite boot switch (SW3)

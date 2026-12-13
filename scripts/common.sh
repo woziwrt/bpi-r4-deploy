@@ -49,7 +49,9 @@ add_kernel_patches() {
 	# the previous driver passes them. Keep the previous driver: drop the update
 	# patch. The firmware (as21x1x_fw.bin, now in package as2xxxx-firmware) and
 	# CONFIG_AS21XXX_PHY are unchanged, so nothing else has to follow.
-	rm -f mtk-openwrt-feeds/25.12/files/target/linux/mediatek/patches-6.12/999-ephy-as21xxx-02-update-driver-to-v2.5.3.patch
+	# MTK 11b16a35 (2026-12-11) adds -03 (v2.6.0) on top of -02, so the whole
+	# update series goes, whatever comes next: -02, -03, ... (-01 is v1.9.2).
+	rm -f mtk-openwrt-feeds/25.12/files/target/linux/mediatek/patches-6.12/999-ephy-as21xxx-0[2-9]-*.patch
 }
 
 # Since MTK feed c21f3b36 mt76/mac80211/hostapd come from

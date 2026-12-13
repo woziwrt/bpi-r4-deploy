@@ -38,6 +38,7 @@ on:
 
 permissions:
   contents: write
+  actions: read # publish-release.yml reads the artifact of a tested run
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -138,8 +139,19 @@ jobs:
       # Everything the release gets goes into one artifact (30 days): the
       # publish job below takes it from there when "publish" is ticked, or
       # later "Publish release" from a run whose images were tested.
+      # The release scripts and descriptions come from the dispatched
+      # branch: repo_commit may be older than they are.
+      - name: Checkout the release scripts
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .ci
+          sparse-checkout: |
+            scripts
+            releases
+
       - name: Stage the release
-        run: scripts/release-stage.sh stage "$RELEASE_TAGS" rel-pro/*
+        run: .ci/scripts/release-stage.sh stage "$RELEASE_TAGS" rel-pro/*
 
       - name: Upload the release as a workflow artifact
         uses: actions/upload-artifact@v4

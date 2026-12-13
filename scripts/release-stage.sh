@@ -5,6 +5,8 @@
 #
 #   scripts/release-stage.sh <stage-dir> <tag> <file>...
 #
+# Run from the root of the checkout that was built.
+#
 # The stage directory gets, per tag:
 #   <tag>/          the files, under their own names
 #   <tag>.sha256    their checksums, checked again before publishing
@@ -47,7 +49,10 @@ done
 cp "$TEMPLATE" "$STAGE/$TAG.md"
 [ -z "${KEEP_OLD:-}" ] || touch "$STAGE/$TAG.keep-old"
 
-commit=$(git -C "$REPO" rev-parse HEAD)
+# the commit of the tree that was built: the current directory. The workflow
+# may build an older commit (repo_commit) and run this script, with the
+# descriptions, from a checkout of the dispatched branch.
+commit=$(git rev-parse HEAD)
 if [ -f "$STAGE/commit" ] && [ "$(cat "$STAGE/commit")" != "$commit" ]; then
 	die "$TAG: the stage already holds files of commit $(cat "$STAGE/commit")"
 fi

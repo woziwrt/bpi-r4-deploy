@@ -38,6 +38,7 @@ on:
 
 permissions:
   contents: write
+  actions: read # publish-release.yml reads the artifact of a tested run
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -233,9 +234,20 @@ jobs:
       # Everything the releases get goes into one artifact (30 days): the
       # publish job below takes it from there when "publish" is ticked, or
       # later "Publish release" from a run whose images were tested.
+      # The release scripts and descriptions come from the dispatched
+      # branch: repo_commit may be older than they are.
+      - name: Checkout the release scripts
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .ci
+          sparse-checkout: |
+            scripts
+            releases
+
       - name: Stage the releases
         run: |
-          stage() { scripts/release-stage.sh stage "$@"; }
+          stage() { .ci/scripts/release-stage.sh stage "$@"; }
           if [ "${{ github.event.inputs.variant }}" = "wired" ]; then
             stage release-4gb-wired           rel-4gb-wired/*
             stage release-4gb-poe-wired       rel-4gb-poe-wired/*

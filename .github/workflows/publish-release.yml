@@ -9,7 +9,8 @@
 #
 # The releases are never taken down: the new files are uploaded next to the
 # old ones first, and swapped only when all of them arrived whole
-# (scripts/release-publish.sh). Two publishes never run at the same time.
+# (scripts/release-publish.sh). The same build is never published twice at
+# once. Run by hand only once this file is on the default branch.
 name: Publish release
 
 on:
@@ -35,9 +36,13 @@ on:
 
 permissions:
   contents: write
+  actions: read # the artifact of another run (run_id)
 
+# One publish per build run at a time. Different builds own different
+# releases (R4 standard, R4 wired, Pro 8X, Lite), so they may run side by
+# side; a single group would cancel all but the next one in the queue.
 concurrency:
-  group: publish-release
+  group: publish-release-${{ inputs.run_id || github.run_id }}
   cancel-in-progress: false
 
 jobs:

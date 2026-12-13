@@ -10,12 +10,17 @@
 #   2. a release that does not exist yet is created, at the built commit
 #   3. an existing release is updated in place:
 #      a. every new file is uploaded next to the old one, under a temporary
-#         name, and its size checked - the old files stay downloadable the
-#         whole time, and a failed upload changes nothing
-#      b. only then each old file is replaced: delete, rename the new one
-#         (about a second per file)
-#      c. files the new build no longer has are deleted (not with keep-old)
-#      d. the tag is moved to the built commit, title and description updated
+#         name (upload-<run>.<name>), and checked: complete, right size. The
+#         old files stay downloadable the whole time; a failed upload
+#         changes nothing
+#      b. the tag is moved to the built commit (GitHub may refuse that to the
+#         workflow token when the commits in between change .github/workflows:
+#         then only a warning, the description names the commit anyway)
+#      c. each old file is renamed away (old-<run>.<name>) and the new one
+#         renamed to its name: well under a second without the file
+#      d. the old files, files the new build no longer has (not with
+#         keep-old) and leftovers of an aborted run are deleted
+#      e. title and description are updated
 #
 # Environment:
 #   GH_REPO   owner/repo (gh reads it too); GH_TOKEN for gh in a workflow
@@ -31,7 +36,7 @@ STAGE=${1:?usage: GH_REPO=owner/repo $0 <stage-dir>}
 export GH_REPO
 DRY_RUN=${DRY_RUN:-}
 NOTE=${NOTE:-}
-SUFFIX=upload-${GITHUB_RUN_ID:-local}
+RUN=${GITHUB_RUN_ID:-local}
 
 [ -f "$STAGE/commit" ] && [ -f "$STAGE/order" ] || die "$STAGE is not a release stage"
 SHA=$(cat "$STAGE/commit")
@@ -59,15 +64,23 @@ retry() {
 	return 1
 }
 
-# id, size and name of every file of a release, one per line
+# id, size, state and name of every file of a release, one per line
 assets() {
-	gh api "repos/$GH_REPO/releases/tags/$1" --jq '.assets[] | [.id, .size, .name] | @tsv'
+	local id
+	id=$(gh api "repos/$GH_REPO/releases/tags/$1" --jq .id)
+	gh api --paginate "repos/$GH_REPO/releases/$id/assets?per_page=100" \
+		--jq '.[] | [.id, .size, .state, .name] | @tsv'
+}
+
+# the id of the file <name> in the asset list $2
+asset_id() {
+	echo "$2" | awk -F'\t' -v n="$1" '$4 == n { print $1 }'
 }
 
 render() {
 	local tag=$1 text first note=""
 	text=$(tail -n +3 "$STAGE/$tag.md")
-	first=$(ls "$STAGE/$tag" | head -n 1)
+	first=$(find "$STAGE/$tag" -type f | sed "s|.*/||" | sort | head -n 1)
 	[ -z "$NOTE" ] || note=" – $NOTE"
 	text=${text//@COMMIT@/$SHA}
 	text=${text//@SHORT@/$SHORT}
@@ -78,7 +91,7 @@ render() {
 
 publish_tag() {
 	local tag=$1 dir="$STAGE/$1" title notes f name id size have
-	echo ">>> $tag ($(ls "$dir" | wc -l | tr -d ' ') files, commit $SHORT)"
+	echo ">>> $tag ($(find "$dir" -type f | wc -l | tr -d ' ') files, commit $SHORT)"
 
 	(cd "$dir" && sha256sum --quiet -c "../$tag.sha256") ||
 		die "$tag: the staged files do not match their checksums"
@@ -88,54 +101,67 @@ publish_tag() {
 
 	if ! gh api "repos/$GH_REPO/releases/tags/$tag" --silent 2>/dev/null; then
 		echo "    new release"
-		# a tag left behind without its release would keep its old commit
+		# A tag without a release (a fork copies the tags, not the releases)
+		# would keep its old commit: drop it, the release creates it anew.
 		if gh api "repos/$GH_REPO/git/ref/tags/$tag" --silent 2>/dev/null; then
-			write gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$SHA" -F force=true --silent
+			write retry gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$tag" --silent
 		fi
 		write retry gh release create "$tag" "$dir"/* --target "$SHA" \
 			--title "$title" --notes-file "$notes" --latest=false
 		return
 	fi
 
-	# a. upload everything under temporary names
+	# a. upload everything under temporary names, then check it arrived
 	mkdir -p "$TMP/$tag"
 	for f in "$dir"/*; do
 		name=$(basename "$f")
-		ln -s "$(cd "$dir" && pwd)/$name" "$TMP/$tag/$name.$SUFFIX"
+		# a prefix, not a suffix: the extension decides the content type
+		ln -s "$(cd "$dir" && pwd)/$name" "$TMP/$tag/upload-$RUN.$name"
 		echo "    upload $name"
-		write retry gh release upload "$tag" "$TMP/$tag/$name.$SUFFIX" --clobber
+		write retry gh release upload "$tag" "$TMP/$tag/upload-$RUN.$name" --clobber
 	done
 	if [ -z "$DRY_RUN" ]; then
 		have=$(assets "$tag")
 		for f in "$dir"/*; do
 			name=$(basename "$f")
 			size=$(wc -c < "$f" | tr -d ' ')
-			echo "$have" | awk -F'\t' -v n="$name.$SUFFIX" -v s="$size" '$3 == n && $2 == s { ok = 1 } END { exit !ok }' ||
-				die "$tag: $name did not arrive whole; the old files are untouched"
+			echo "$have" | awk -F'\t' -v n="upload-$RUN.$name" -v s="$size" \
+				'$4 == n && $2 == s && $3 == "uploaded" { ok = 1 } END { exit !ok }' ||
+				die "$tag: $name did not arrive whole; the release is unchanged"
 		done
 	fi
 
-	# b. replace the old files, one at a time
+	# b. the tag to the built commit
+	if ! write gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$SHA" -F force=true --silent; then
+		echo "::warning::$tag: GitHub refused to move the tag to $SHORT; the tag keeps its old commit"
+	fi
+
+	# c. swap: old file renamed away, new file renamed to its name
 	have=$(assets "$tag")
+	# leftovers of an aborted run would block the rename below
+	for id in $(echo "$have" | awk -F'\t' '$4 ~ /^old-/ { print $1 }'); do
+		write retry gh api -X DELETE "repos/$GH_REPO/releases/assets/$id" --silent
+	done
 	for f in "$dir"/*; do
 		name=$(basename "$f")
-		id=$(echo "$have" | awk -F'\t' -v n="$name" '$3 == n { print $1 }')
-		[ -z "$id" ] || write gh api -X DELETE "repos/$GH_REPO/releases/assets/$id" --silent
-		id=$(echo "$have" | awk -F'\t' -v n="$name.$SUFFIX" '$3 == n { print $1 }')
+		id=$(asset_id "$name" "$have")
+		[ -z "$id" ] || write retry gh api -X PATCH "repos/$GH_REPO/releases/assets/$id" -f name="old-$RUN.$name" --silent
+		id=$(asset_id "upload-$RUN.$name" "$have")
 		if [ -n "$id" ]; then
-			write gh api -X PATCH "repos/$GH_REPO/releases/assets/$id" -f name="$name" --silent
+			write retry gh api -X PATCH "repos/$GH_REPO/releases/assets/$id" -f name="$name" --silent
+		elif [ -n "$DRY_RUN" ]; then
+			echo "    DRY_RUN: rename upload-$RUN.$name to $name"
 		else
-			[ -n "$DRY_RUN" ] || die "$tag: uploaded $name.$SUFFIX is gone"
-			echo "    DRY_RUN: rename $name.$SUFFIX to $name"
+			die "$tag: the uploaded upload-$RUN.$name is gone"
 		fi
 	done
 
-	# c. files the new build does not have (and uploads of an aborted run)
+	# d. the old files, files the new build does not have, leftovers
 	have=$(assets "$tag")
-	echo "$have" | while IFS=$'\t' read -r id size name; do
+	echo "$have" | while IFS=$'\t' read -r id _ _ name; do
 		[ -n "$name" ] || continue
 		case $name in
-		*.upload-*) ;;
+		old-* | upload-*) ;;
 		*)
 			[ ! -e "$dir/$name" ] || continue
 			if [ -f "$STAGE/$tag.keep-old" ]; then
@@ -145,12 +171,11 @@ publish_tag() {
 			;;
 		esac
 		echo "    delete $name"
-		write gh api -X DELETE "repos/$GH_REPO/releases/assets/$id" --silent
+		write retry gh api -X DELETE "repos/$GH_REPO/releases/assets/$id" --silent
 	done
 
-	# d. tag, title, description
-	write gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$SHA" -F force=true --silent
-	write gh release edit "$tag" --title "$title" --notes-file "$notes"
+	# e. title, description
+	write retry gh release edit "$tag" --title "$title" --notes-file "$notes"
 	[ -z "$DRY_RUN" ] || sed 's/^/    | /' "$notes"
 }
 

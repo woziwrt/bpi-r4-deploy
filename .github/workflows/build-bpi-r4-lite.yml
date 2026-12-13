@@ -3,8 +3,10 @@
 # releases, and this one only ever touches the release-lite tag.
 # The upstream revisions come from pins.conf; the dispatch inputs
 # openwrt_commit/mtk_commit override them for a trial build.
-# The images are always kept as a workflow artifact for 14 days; they replace
-# the public release only when "publish" is ticked.
+# The images are always kept as a workflow artifact: the SD/ITB images for
+# 14 days (to try one), everything the release gets for 30 days. They replace
+# the public release when "publish" is ticked, or later through the
+# "Publish release" workflow with this run's ID (after a test on a board).
 name: Build BPI-R4 Lite
 
 on:
@@ -139,34 +141,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Delete existing release-lite
-        if: github.event.inputs.publish == 'true'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            const tag = 'release-lite';
-            const releases = await github.rest.repos.listReleases({ owner, repo, per_page: 100 });
-            for (const rel of releases.data) {
-              if (rel.tag_name === tag) {
-                await github.rest.repos.deleteRelease({ owner, repo, release_id: rel.id })
-                  .catch(e => console.log(`Failed to delete release ${rel.id}: ${e.message}`));
-              }
-            }
-            await github.rest.git.deleteRef({ owner, repo, ref: `tags/${tag}` })
-              .catch(e => console.log(`Failed to delete tag ${tag}: ${e.message}`));
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The release-lite files go into their own artifact (30 days): the
+      # publish job below takes it from there when "publish" is ticked, or
+      # later "Publish release" from a run whose images were tested.
+      - name: Stage the release
+        run: scripts/release-stage.sh stage release-lite rel-lite/*
 
-      - name: Publish release-lite
-        if: github.event.inputs.publish == 'true'
-        uses: softprops/action-gh-release@v2
+      - name: Upload the release as a workflow artifact
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: release-lite
-          name: "BPI-R4 Lite (latest)"
-          body: |
-            Board: BPI-R4 Lite (MT7987A) | One image: with the BE14 Wi-Fi card or wired (without it)
-            Commit: ${{ github.event.inputs.repo_commit || github.sha }}
-          files: rel-lite/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: release-bpi-r4-lite
+          path: stage/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: build
+    if: github.event.inputs.publish == 'true'
+    uses: ./.github/workflows/publish-release.yml

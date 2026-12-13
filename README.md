@@ -521,8 +521,12 @@ Fork this repository to build your own releases.
    - **BPI-R4** — *Build BPI-R4 Deploy*, variant **standard** or **wired**
    - **BPI-R4 Pro 8X** — *Build BPI-R4 Pro 8X*, variant **Pro-8X-wifi** or **Pro-8X-wired**
    - **BPI-R4 Lite** — *Build BPI-R4 Lite* (release `release-lite`)
-   - Tick **publish** to turn the build into releases. Unticked, the images are only kept for 14 days as a workflow artifact (handy for testing).
+   - Tick **publish** to turn the build into releases. Unticked, the images are only kept as a workflow artifact (handy for testing).
 4. After about 2–3 hours the releases appear in your fork.
+
+**Publishing a build you tested.** Every build keeps everything its releases need for 30 days. Build with **publish** unticked, try the images (the small `images-…` artifact has the SD images), then run **Actions → Publish release** with that build's run ID (the number at the end of its URL, `…/actions/runs/<id>`) and an optional note such as *tested on a BPI-R4: SD → NAND → NVMe*. It publishes exactly the files you tested, with the descriptions in `releases/`.
+
+Publishing never takes a release down: the new files are uploaded next to the old ones and swapped only when all of them arrived whole, so a failed run leaves the previous release as it was.
 
 In your fork the builds only start with **Run workflow** (a push builds nothing there; our Lite branch push trigger is for us).
 
@@ -552,7 +556,7 @@ EOF
 exit 0
 ```
 
-Build it once with **publish unticked**, try the image from the workflow artifact on an SD card, and only then run it again with **publish** ticked.
+Build it once with **publish unticked**, try the image from the workflow artifact on an SD card, and only then publish that build with **Publish release** (see above).
 
 To install from your fork, choose **"My fork"** when an installer asks where to download from and enter your GitHub username.
 The Pro 8X `install-nand.sh`, `install-emmc.sh` and `install-nvme.sh` do not ask yet — change `GH_USER` at the top of those scripts in your fork.
@@ -570,6 +574,8 @@ Both boards are built by one script:
 | `pins.conf` | Every upstream revision: OpenWrt, MediaTek feed, mt76/mac80211/hostapd/iw/wifi-scripts |
 | `build.sh` | The build, step by step |
 | `scripts/common.sh` | Build steps shared by both boards |
+| `scripts/release-stage.sh`, `scripts/release-publish.sh` | Collect a build's release files into the artifact; publish them without taking a release down |
+| `releases/` | Title and description of every release |
 | `common/` | Patches, packages and image files both boards use |
 | `boards/<board>/board.sh` | What only that board does |
 | `boards/<board>/` | Its patches, `filogic.mk`, U-Boot/TF-A Makefiles, image files (`files/`, installers in `files/root/install-dir/`), `configs/<variant>.config`, UniFi scripts (`unifi/`) |

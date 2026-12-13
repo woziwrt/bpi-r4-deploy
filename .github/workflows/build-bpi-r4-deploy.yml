@@ -1,8 +1,10 @@
 # Builds the BPI-R4 (4 GB, 8 GB, PoE) with ./build.sh bpi-r4 <variant>.
 # The upstream revisions come from pins.conf; the dispatch inputs
 # openwrt_commit/mtk_commit override them for a trial build.
-# The images are always kept as a workflow artifact for 14 days; they replace
-# the public releases only when "publish" is ticked.
+# The images are always kept as a workflow artifact: the SD/ITB images for
+# 14 days (to try one), everything the releases get for 30 days. They replace
+# the public releases when "publish" is ticked, or later through the
+# "Publish release" workflow with this run's ID (after a test on a board).
 name: Build BPI-R4 Deploy
 
 on:
@@ -178,8 +180,7 @@ jobs:
             done
           fi
 
-      # Atomic release: delete old releases/tags only AFTER a successful build +
-      # artifact prep, so a build failure leaves the existing releases intact.
+      # Nothing is published unless the build and these checks pass.
       # The U-Boot in the eMMC image boots the ITB configuration named in its
       # bootconf; a wrong one (8 GB PoE carried the non-PoE one until 2026-10)
       # leaves the board without a system. The FIP sits at 6656k.
@@ -229,214 +230,38 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Delete existing releases and tags
-        if: github.event.inputs.publish == 'true'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            const tags = process.env.RELEASE_TAGS.split(' ');
-
-            const releases = await github.rest.repos.listReleases({
-              owner,
-              repo,
-              per_page: 100
-            });
-
-            for (const tag of tags) {
-              for (const rel of releases.data) {
-                if (rel.tag_name === tag) {
-                  await github.rest.repos.deleteRelease({
-                    owner,
-                    repo,
-                    release_id: rel.id
-                  }).catch(e => console.log(`Failed to delete release ${rel.id}: ${e.message}`));
-                }
-              }
-              await github.rest.git.deleteRef({
-                owner,
-                repo,
-                ref: `tags/${tag}`
-              }).catch(e => console.log(`Failed to delete tag ${tag}: ${e.message}`));
-            }
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish luci-app-wifimgr APK
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'standard')
+      # Everything the releases get goes into one artifact (30 days): the
+      # publish job below takes it from there when "publish" is ticked, or
+      # later "Publish release" from a run whose images were tested.
+      - name: Stage the releases
         run: |
-          APK=$(ls openwrt/bin/packages/aarch64_cortex-a53/luci/luci-app-wifimgr-*.apk 2>/dev/null | head -1)
-          echo "APK_PATH=$APK" >> $GITHUB_ENV
-          echo "APK_NAME=$(basename $APK)" >> $GITHUB_ENV
+          stage() { scripts/release-stage.sh stage "$@"; }
+          if [ "${{ github.event.inputs.variant }}" = "wired" ]; then
+            stage release-4gb-wired           rel-4gb-wired/*
+            stage release-4gb-poe-wired       rel-4gb-poe-wired/*
+            stage release-8gb-wired           rel-8gb-wired/*
+            stage release-8gb-poe-wired       rel-8gb-poe-wired/*
+            stage release-8gb-wired-unifi     rel-8gb-unifi/*
+            stage release-8gb-poe-wired-unifi rel-8gb-poe-unifi/*
+          else
+            stage release-4gb-standard rel-4gb/*
+            stage release-4gb-poe      rel-4gb-poe/*
+            stage release-8gb-standard rel-8gb/*
+            stage release-8gb-poe      rel-8gb-poe/*
+            EXPECT=1 stage release-sdk openwrt/bin/targets/mediatek/filogic/openwrt-sdk-*.tar.zst
+            # older APKs stay in wifimgr-latest for those who link to them
+            EXPECT=1 KEEP_OLD=1 stage wifimgr-latest openwrt/bin/packages/aarch64_cortex-a53/luci/luci-app-wifimgr-*.apk
+          fi
 
-      - name: Publish wifimgr-latest release
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'standard')
-        uses: softprops/action-gh-release@v2
+      - name: Upload the releases as a workflow artifact
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: wifimgr-latest
-          name: "luci-app-wifimgr (latest)"
-          body: |
-            Standalone APK for luci-app-wifimgr — install on any BPI-R4 running this firmware.
+          name: release-bpi-r4-${{ github.event.inputs.variant }}
+          path: stage/
+          if-no-files-found: error
+          retention-days: 30
 
-            ```
-            apk add --allow-untrusted --no-network /tmp/${{ env.APK_NAME }}
-            ```
-
-            Built from commit: ${{ github.event.inputs.repo_commit || github.sha }}
-          files: ${{ env.APK_PATH }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish release-sdk
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'standard')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: release-sdk
-          name: "OpenWrt SDK (latest)"
-          body: |
-            OpenWrt SDK for mediatek/filogic (aarch64_cortex-a53) — compile custom packages for this firmware without building the whole tree.
-
-            Covers all BPI-R4 variants including Pro 8X (same target/arch). Userspace packages only; kernel modules need a kernel-matched SDK.
-
-            ```
-            tar xf openwrt-sdk-*.tar.zst && cd openwrt-sdk-*
-            ./scripts/feeds update -a && ./scripts/feeds install <pkg>
-            make package/<pkg>/compile V=s
-            ```
-
-            Commit: ${{ github.event.inputs.repo_commit || github.sha }}
-          files: openwrt/bin/targets/mediatek/filogic/openwrt-sdk-*.tar.zst
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish release-4gb-standard
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'standard')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: release-4gb-standard
-          name: "BPI-R4 4GB standard WiFi (latest)"
-          body: |
-            Variant: standard (WiFi) | RAM: 4GB
-            Commit: ${{ github.event.inputs.repo_commit || github.sha }}
-          files: rel-4gb/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish release-4gb-poe
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'standard')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: release-4gb-poe
-          name: "BPI-R4 4GB PoE WiFi (latest)"
-          body: |
-            Variant: standard (WiFi) | RAM: 4GB | PoE
-            Commit: ${{ github.event.inputs.repo_commit || github.sha }}
-          files: rel-4gb-poe/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish release-8gb-standard
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'standard')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: release-8gb-standard
-          name: "BPI-R4 8GB standard WiFi (latest)"
-          body: |
-            Variant: standard (WiFi) | RAM: 8GB
-            Commit: ${{ github.event.inputs.repo_commit || github.sha }}
-          files: rel-8gb/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish release-8gb-poe
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'standard')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: release-8gb-poe
-          name: "BPI-R4 8GB PoE WiFi (latest)"
-          body: |
-            Variant: standard (WiFi) | RAM: 8GB | PoE
-            Commit: ${{ github.event.inputs.repo_commit || github.sha }}
-          files: rel-8gb-poe/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish release-4gb-wired
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'wired')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: release-4gb-wired
-          name: "BPI-R4 4GB wired (latest)"
-          body: |
-            Variant: wired (no WiFi) | RAM: 4GB
-            Commit: ${{ github.event.inputs.repo_commit || github.sha }}
-          files: rel-4gb-wired/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish release-4gb-poe-wired
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'wired')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: release-4gb-poe-wired
-          name: "BPI-R4 4GB PoE wired (latest)"
-          body: |
-            Variant: wired (no WiFi) | RAM: 4GB | PoE
-            Commit: ${{ github.event.inputs.repo_commit || github.sha }}
-          files: rel-4gb-poe-wired/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish release-8gb-wired
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'wired')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: release-8gb-wired
-          name: "BPI-R4 8GB wired (latest)"
-          body: |
-            Variant: wired (no WiFi) | RAM: 8GB
-            Commit: ${{ github.event.inputs.repo_commit || github.sha }}
-          files: rel-8gb-wired/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish release-8gb-poe-wired
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'wired')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: release-8gb-poe-wired
-          name: "BPI-R4 8GB PoE wired (latest)"
-          body: |
-            Variant: wired (no WiFi) | RAM: 8GB | PoE
-            Commit: ${{ github.event.inputs.repo_commit || github.sha }}
-          files: rel-8gb-poe-wired/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish release-8gb-wired-unifi
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'wired')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: release-8gb-wired-unifi
-          name: "BPI-R4 8GB wired UniFi (latest)"
-          body: |
-            Variant: wired (no WiFi) | RAM: 8GB | UniFi stack
-            Includes: unifi-setup.sh, unifi-network-setup.sh, rc.local, rc-network.sh
-            Commit: ${{ github.event.inputs.repo_commit || github.sha }}
-          files: rel-8gb-unifi/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish release-8gb-poe-wired-unifi
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'wired')
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: release-8gb-poe-wired-unifi
-          name: "BPI-R4 8GB PoE wired UniFi (latest)"
-          body: |
-            Variant: wired (no WiFi) | RAM: 8GB | PoE | UniFi stack
-            Includes: unifi-setup.sh, unifi-network-setup.sh, rc.local, rc-network.sh
-            Commit: ${{ github.event.inputs.repo_commit || github.sha }}
-          files: rel-8gb-poe-unifi/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  publish:
+    needs: build
+    if: github.event.inputs.publish == 'true'
+    uses: ./.github/workflows/publish-release.yml

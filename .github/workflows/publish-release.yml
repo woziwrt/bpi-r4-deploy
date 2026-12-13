@@ -1,0 +1,76 @@
+# Turns the images of a build run into the public releases.
+#
+# - Called by the build workflows when "publish" is ticked: publishes the
+#   images of that same run.
+# - Run by hand (Actions -> Publish release -> Run workflow) with the run ID
+#   of an earlier build (the number at the end of its URL, .../runs/<id>):
+#   publishes exactly the files that run built - the ones tested on a board.
+#   Build runs keep them for 30 days.
+#
+# The releases are never taken down: the new files are uploaded next to the
+# old ones first, and swapped only when all of them arrived whole
+# (scripts/release-publish.sh). Two publishes never run at the same time.
+name: Publish release
+
+on:
+  workflow_call:
+    inputs:
+      run_id:
+        type: string
+        required: false
+        default: ''
+      note:
+        type: string
+        required: false
+        default: ''
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Run ID of the tested build (from its URL: .../actions/runs/<id>)'
+        required: true
+      note:
+        description: 'Optional note for the descriptions, e.g. "tested on a BPI-R4 Lite: SD -> NAND -> eMMC"'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download the releases of this run
+        if: inputs.run_id == ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: stage
+
+      - name: Download the releases of run ${{ inputs.run_id }}
+        if: inputs.run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: stage
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish
+        run: |
+          echo "commit: $(cat stage/commit)"
+          echo "releases: $(tr '\n' ' ' < stage/order)"
+          scripts/release-publish.sh stage
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          NOTE: ${{ inputs.note }}

@@ -1,8 +1,10 @@
 # Builds the BPI-R4 Pro 8X with ./build.sh bpi-r4-pro-8x <variant>.
 # The upstream revisions come from pins.conf; the dispatch inputs
 # openwrt_commit/mtk_commit override them for a trial build.
-# The images are always kept as a workflow artifact for 14 days; they replace
-# the public releases only when "publish" is ticked.
+# The images are always kept as a workflow artifact: the SD/ITB images for
+# 14 days (to try one), everything the release gets for 30 days. They replace
+# the public release when "publish" is ticked, or later through the
+# "Publish release" workflow with this run's ID (after a test on a board).
 name: Build BPI-R4 Pro 8X
 
 on:
@@ -133,22 +135,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish release-pro-8x-standard
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'Pro-8X-wifi')
-        run: |
-          gh release delete release-pro-8x-standard --yes --cleanup-tag 2>/dev/null || true
-          gh release create release-pro-8x-standard rel-pro/* \
-            --title "BPI-R4 Pro 8X standard WiFi (latest)" \
-            --notes "Variant: standard (WiFi + wifimgr) | RAM: 8GB | BPI-R4 Pro 8X | Commit: ${{ github.event.inputs.repo_commit || github.sha }}"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Everything the release gets goes into one artifact (30 days): the
+      # publish job below takes it from there when "publish" is ticked, or
+      # later "Publish release" from a run whose images were tested.
+      - name: Stage the release
+        run: scripts/release-stage.sh stage "$RELEASE_TAGS" rel-pro/*
 
-      - name: Publish release-pro-8x-wired
-        if: github.event.inputs.publish == 'true' && (github.event.inputs.variant == 'Pro-8X-wired')
-        run: |
-          gh release delete release-pro-8x-wired --yes --cleanup-tag 2>/dev/null || true
-          gh release create release-pro-8x-wired rel-pro/* \
-            --title "BPI-R4 Pro 8X wired (latest)" \
-            --notes "Variant: wired (no wifimgr) | RAM: 8GB | BPI-R4 Pro 8X | Commit: ${{ github.event.inputs.repo_commit || github.sha }}"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Upload the release as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bpi-r4-pro-8x-${{ env.BOARD_VARIANT }}
+          path: stage/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: build
+    if: github.event.inputs.publish == 'true'
+    uses: ./.github/workflows/publish-release.yml

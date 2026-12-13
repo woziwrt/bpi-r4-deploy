@@ -1,8 +1,8 @@
 # Builds the BPI-R4 (4 GB, 8 GB, PoE) with ./build.sh bpi-r4 <variant>.
 # The upstream revisions come from pins.conf; the dispatch inputs
 # openwrt_commit/mtk_commit override them for a trial build.
-# The images are always kept as a workflow artifact: the SD/ITB images for
-# 14 days (to try one), everything the releases get for 30 days. They replace
+# The images are always kept as workflow artifacts for 90 days: the SD/ITB
+# images to try one, and everything the releases get. They replace
 # the public releases when "publish" is ticked, or later through the
 # "Publish release" workflow with this run's ID (after a test on a board).
 name: Build BPI-R4 Deploy
@@ -229,9 +229,9 @@ jobs:
             rel-8gb-poe/*.itb
             rel-8gb-poe/openwrt-*-sdcard.img.gz
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
 
-      # Everything the releases get goes into one artifact (30 days): the
+      # Everything the releases get goes into one artifact (90 days): the
       # publish job below takes it from there when "publish" is ticked, or
       # later "Publish release" from a run whose images were tested.
       # The release scripts and descriptions come from the dispatched
@@ -271,7 +271,7 @@ jobs:
           name: release-bpi-r4-${{ github.event.inputs.variant }}
           path: stage/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
   publish:
     needs: build

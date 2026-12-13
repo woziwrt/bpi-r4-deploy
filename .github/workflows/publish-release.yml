@@ -5,7 +5,7 @@
 # - Run by hand (Actions -> Publish release -> Run workflow) with the run ID
 #   of an earlier build (the number at the end of its URL, .../runs/<id>):
 #   publishes exactly the files that run built - the ones tested on a board.
-#   Build runs keep them for 30 days.
+#   Build runs keep them for 90 days (the most GitHub allows).
 #
 # The releases are never taken down: the new files are uploaded next to the
 # old ones first, and swapped only when all of them arrived whole

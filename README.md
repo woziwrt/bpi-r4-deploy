@@ -524,7 +524,7 @@ Fork this repository to build your own releases.
    - Tick **publish** to turn the build into releases. Unticked, the images are only kept as a workflow artifact (handy for testing).
 4. After about 2–3 hours the releases appear in your fork.
 
-**Publishing a build you tested.** Every build keeps everything its releases need for 30 days. Build with **publish** unticked, try the images (the small `images-…` artifact has the SD images), then run **Actions → Publish release** with that build's run ID (the number at the end of its URL, `…/actions/runs/<id>`) and an optional note such as *tested on a BPI-R4: SD → NAND → NVMe*. It publishes exactly the files you tested, with the descriptions in `releases/`.
+**Publishing a build you tested.** Every build keeps everything its releases need for 90 days. Build with **publish** unticked, try the images (the small `images-…` artifact has the SD images), then run **Actions → Publish release** with that build's run ID (the number at the end of its URL, `…/actions/runs/<id>`) and an optional note such as *tested on a BPI-R4: SD → NAND → NVMe*. It publishes exactly the files you tested, with the descriptions in `releases/`.
 
 Publishing never takes a release down: the new files are uploaded next to the old ones and swapped only when all of them arrived whole, so a failed run leaves the previous release as it was.
 

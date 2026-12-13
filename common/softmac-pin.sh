@@ -44,8 +44,19 @@ for f in $feeds; do
 	rm -rf "feeds/$f" "feeds/$f.index" "feeds/$f.targetindex" "feeds/$f.tmp"
 done
 
+# GitHub drops a large clone now and then ("HTTP/2 stream was not closed
+# cleanly: CANCEL"): start over, up to three times.
+n=0
 # shellcheck disable=SC2086
-./scripts/feeds update $feeds >/dev/null || softmac_die "feeds update failed"
+until ./scripts/feeds update $feeds >/dev/null; do
+	n=$((n + 1))
+	[ $n -lt 3 ] || softmac_die "feeds update failed three times"
+	echo "softmac-pin: feeds update failed, trying again in $((n * 30)) s" >&2
+	for f in $feeds; do
+		rm -rf "feeds/$f" "feeds/$f.index" "feeds/$f.targetindex" "feeds/$f.tmp"
+	done
+	sleep $((n * 30))
+done
 
 for f in $feeds; do
 	c=$(commit_of "$f")

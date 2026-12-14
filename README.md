@@ -31,20 +31,22 @@ Ready-made images are in [Releases](https://github.com/woziwrt/bpi-r4-deploy/rel
 
 **Standard** = with the on-board/PCIe Wi-Fi 7 card. **Wired** = without Wi-Fi (smaller image, for a router or a UniFi server with a separate AP).
 
+Each release name below links straight to its download page. The [Releases](https://github.com/woziwrt/bpi-r4-deploy/releases) page shows ten releases at a time, so the 4 GB releases are on its second page.
+
 ### BPI-R4
 
 | Your board | Wi-Fi | Release |
 |---|---|---|
-| 4 GB | ✅ | `release-4gb-standard` |
-| 4 GB | ❌ | `release-4gb-wired` |
-| 4 GB with 2.5GE PoE port | ✅ | `release-4gb-poe` |
-| 4 GB with 2.5GE PoE port | ❌ | `release-4gb-poe-wired` |
-| 8 GB | ✅ | `release-8gb-standard` |
-| 8 GB | ❌ | `release-8gb-wired` |
-| 8 GB with 2.5GE PoE port | ✅ | `release-8gb-poe` |
-| 8 GB with 2.5GE PoE port | ❌ | `release-8gb-poe-wired` |
-| 8 GB, UniFi server | ❌ | `release-8gb-wired-unifi` (installed by `install-nvme-unifi.sh`, see [Part B](#part-b--bpi-r4-unifi-stack)) |
-| 8 GB PoE, UniFi server | ❌ | `release-8gb-poe-wired-unifi` (same) |
+| 4 GB | ✅ | [`release-4gb-standard`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-4gb-standard) |
+| 4 GB | ❌ | [`release-4gb-wired`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-4gb-wired) |
+| 4 GB with 2.5GE PoE port | ✅ | [`release-4gb-poe`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-4gb-poe) |
+| 4 GB with 2.5GE PoE port | ❌ | [`release-4gb-poe-wired`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-4gb-poe-wired) |
+| 8 GB | ✅ | [`release-8gb-standard`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-8gb-standard) |
+| 8 GB | ❌ | [`release-8gb-wired`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-8gb-wired) |
+| 8 GB with 2.5GE PoE port | ✅ | [`release-8gb-poe`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-8gb-poe) |
+| 8 GB with 2.5GE PoE port | ❌ | [`release-8gb-poe-wired`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-8gb-poe-wired) |
+| 8 GB, UniFi server | ❌ | [`release-8gb-wired-unifi`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-8gb-wired-unifi) (installed by `install-nvme-unifi.sh`, see [Part B](#part-b--bpi-r4-unifi-stack)) |
+| 8 GB PoE, UniFi server | ❌ | [`release-8gb-poe-wired-unifi`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-8gb-poe-wired-unifi) (same) |
 
 > ⚠️ **The UniFi stack needs 8 GB RAM and an NVMe SSD.** UniFi Network + Protect exhaust 4 GB of RAM.
 
@@ -52,8 +54,8 @@ Ready-made images are in [Releases](https://github.com/woziwrt/bpi-r4-deploy/rel
 
 | Wi-Fi | Release |
 |---|---|
-| ✅ | `release-pro-8x-standard` |
-| ❌ | `release-pro-8x-wired` |
+| ✅ | [`release-pro-8x-standard`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-pro-8x-standard) |
+| ❌ | [`release-pro-8x-wired`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-pro-8x-wired) |
 
 Pro 8X images do **not** work on the BPI-R4 and the other way round.
 
@@ -117,8 +119,8 @@ If you only want to try OpenWrt, Step 1 is enough — run it from the SD card.
 
    | RAM | Release | SD image |
    |---|---|---|
-   | 4 GB | `release-4gb-standard` | `openwrt-mediatek-filogic-bananapi_bpi-r4-sdcard.img.gz` |
-   | 8 GB | `release-8gb-standard` | `openwrt-mediatek-filogic-bananapi_bpi-r4-8gb-sdcard.img.gz` |
+   | 4 GB | [`release-4gb-standard`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-4gb-standard) | `openwrt-mediatek-filogic-bananapi_bpi-r4-sdcard.img.gz` |
+   | 8 GB | [`release-8gb-standard`](https://github.com/woziwrt/bpi-r4-deploy/releases/tag/release-8gb-standard) | `openwrt-mediatek-filogic-bananapi_bpi-r4-8gb-sdcard.img.gz` |
 
    PoE boards use the `release-*-poe` releases and the `…-poe-…-sdcard.img.gz` image.
 

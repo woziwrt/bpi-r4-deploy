@@ -3,8 +3,7 @@
 # common/patches/wifi/ patches this board takes (standard variant only).
 WIFI_PATCHES="
 	mt76/100-wifi-mt76-mt7996-Use-tx_power-from-default-fw-if-EEP.patch
-	mt76/9999-w-mt7996-per-band-leds.patch
-	mt76/9999-w-mt76-share-tpt-led-trigger.patch
+	mt76/9999-w-mt76-per-band-led-series.patch
 "
 
 board_tree() {

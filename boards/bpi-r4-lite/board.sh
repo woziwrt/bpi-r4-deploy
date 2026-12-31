@@ -8,8 +8,7 @@
 WIFI_PATCHES="
 	mac80211/0999-fix-mac80211-btwt-ap-mode-he-btwt-supported.patch
 	hostapd/0264-wpa_s-add-btwt-join-command.patch
-	mt76/9999-w-mt7996-per-band-leds.patch
-	mt76/9999-w-mt76-share-tpt-led-trigger.patch
+	mt76/9999-w-mt76-per-band-led-series.patch
 "
 
 board_tree() {
